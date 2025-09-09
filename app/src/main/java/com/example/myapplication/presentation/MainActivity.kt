@@ -33,7 +33,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            val buttons = remember { mutableStateListOf<ButtonConfig>() }
+            val buttons = remember {    mutableStateListOf<ButtonConfig>()}
+
+            MaterialTheme {
+                ButtonPager(buttons)
+            }
+
 
             // MQTT starten
             MqttManager.init()
@@ -58,9 +63,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            MaterialTheme {
-                ButtonPager(buttons)
-            }
         }
     }
 
@@ -72,6 +74,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun ButtonPager(buttons: List<ButtonConfig>) {
+    if (buttons.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Warte auf MQTT Config…")
+        }
+        return
+    }
+
     val buttonsPerPage = 2
     val pageCount = ceil(buttons.size / buttonsPerPage.toFloat()).toInt().coerceAtLeast(1)
     val pagerState = rememberPagerState(pageCount = { pageCount })
