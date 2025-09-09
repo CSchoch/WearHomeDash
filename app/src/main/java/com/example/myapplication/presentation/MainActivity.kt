@@ -19,8 +19,9 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.wear.compose.material.*
 import org.json.JSONArray
+import kotlin.math.ceil
 
-// Neue Datenklasse für Button-Konfiguration
+// Datenklasse für Button-Konfiguration
 data class ButtonConfig(
     val label: String,
     val topic: String,
@@ -40,8 +41,6 @@ class MainActivity : ComponentActivity() {
             // Callback setzen
             MqttManager.onConfigMessage = { json ->
                 try {
-                    // Erwartet JSON-Array mit Objekten
-                    // [{"label":"Licht an","topic":"home/light","payload":"on"}, ...]
                     val parsed = JSONArray(json)
                     buttons.clear()
                     for (i in 0 until parsed.length()) {
@@ -73,18 +72,47 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun ButtonPager(buttons: List<ButtonConfig>) {
-    val pagerState = rememberPagerState(pageCount = { 3 })
+    val buttonsPerPage = 2
+    val pageCount = ceil(buttons.size / buttonsPerPage.toFloat()).toInt().coerceAtLeast(1)
+    val pagerState = rememberPagerState(pageCount = { pageCount })
 
-    HorizontalPager(state = pagerState) { _ ->
-        Column(
+    Column(modifier = Modifier.fillMaxSize()) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.weight(1f)
+        ) { page ->
+            val start = page * buttonsPerPage
+            val end = (start + buttonsPerPage).coerceAtMost(buttons.size)
+            val pageButtons = buttons.subList(start, end)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                pageButtons.forEach { config ->
+                    RoundButton(config)
+                }
+            }
+        }
+
+        // Seitenindikatoren
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
+                .fillMaxWidth()
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.Center
         ) {
-            buttons.forEach { config ->
-                RoundButton(config)
+            repeat(pageCount) { index ->
+                val color = if (index == pagerState.currentPage) Color.White else Color.Gray
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .padding(2.dp)
+                        .background(color, RoundedCornerShape(4.dp))
+                )
             }
         }
     }
@@ -94,7 +122,6 @@ fun ButtonPager(buttons: List<ButtonConfig>) {
 fun RoundButton(config: ButtonConfig) {
     Card(
         onClick = {
-            // Nachricht an MQTT Broker senden
             MqttManager.publish(config.topic, config.payload)
         },
         shape = RoundedCornerShape(12.dp),
