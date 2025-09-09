@@ -68,6 +68,10 @@ dependencies {
     implementation("androidx.compose.foundation:foundation-layout:1.6.7")
     implementation("androidx.compose.material:material:1.6.7")
     implementation("androidx.compose.runtime:runtime:1.6.7")
+    // Compose
+    implementation(platform(libs.compose.bom))
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0") // collectAsStateWithLifecycle
+
 
     // Wear Compose (Material + Foundation + Navigation)
     implementation("androidx.wear.compose:compose-material:1.3.1")

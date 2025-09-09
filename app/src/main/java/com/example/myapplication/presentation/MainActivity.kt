@@ -1,6 +1,7 @@
 package com.example.myapplication.presentation
 
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -15,65 +16,66 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.wear.compose.material.*
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import org.json.JSONArray
+
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // MutableState für die Buttonliste
+        val buttonLabels = mutableStateListOf("Loading...")
+
+        // MQTT starten
         MqttManager.init()
+
+        // Callback setzen
+        MqttManager.onConfigMessage = { json ->
+            try {
+                // Erwartet: ["Licht an", "Licht aus", "Garage"]
+                val parsed = JSONArray(json)
+                buttonLabels.clear()
+                for (i in 0 until parsed.length()) {
+                    buttonLabels.add(parsed.getString(i))
+                }
+            } catch (e: Exception) {
+                Log.e("MainActivity", "JSON parse error", e)
+            }
+        }
+
         setContent {
             MaterialTheme {
-                ButtonPager()
+                ButtonPager(buttonLabels)
             }
         }
     }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        MqttManager.disconnect()
+    }
 }
 
+
 @Composable
-fun ButtonPager() {
-    val pagerState = rememberPagerState { 3 }
+fun ButtonPager(buttonLabels: List<String>) {
+    val pagerState = rememberPagerState(pageCount = { 3 })
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.weight(1f)
-        ) { page ->
-            when (page) {
-                0 -> ButtonPage(listOf("Button 1" to "MSG_1", "Button 2" to "MSG_2"))
-                1 -> ButtonPage(listOf("Button 3" to "MSG_3", "Button 4" to "MSG_4"))
-                2 -> ButtonPage(listOf("Button 5" to "MSG_5", "Button 6" to "MSG_6"))
-            }
-        }
-
-        // Seitenindikatoren
-        Row(
+    HorizontalPager(state = pagerState) { page ->
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp),
-            horizontalArrangement = Arrangement.Center
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            repeat(3) { index ->
-                val color = if (index == pagerState.currentPage) Color.White else Color.Gray
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .padding(2.dp)
-                        .background(color, RoundedCornerShape(4.dp))
-                )
+            buttonLabels.forEach { label ->
+                RoundButton(label, label);
             }
         }
-    }
-}
-
-@Composable
-fun ButtonPage(buttonLabels: List<Pair<String, String>>) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        buttonLabels.forEach { (label, message) -> RoundButton(label, message) }
     }
 }
 
@@ -82,7 +84,7 @@ fun RoundButton(label: String, message: String) {
     Card(
         onClick = {
             // Nachricht an MQTT Broker senden
-            MqttManager.publish(message)
+            MqttManager.publish("wearos/buttons/cmd" ,message)
         },
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier

@@ -1,34 +1,74 @@
+package com.example.myapplication.presentation
+
+import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken
+import org.eclipse.paho.client.mqttv3.MqttCallback
 import org.eclipse.paho.client.mqttv3.MqttClient
+import org.eclipse.paho.client.mqttv3.MqttConnectOptions
 import org.eclipse.paho.client.mqttv3.MqttMessage
 import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
-import kotlinx.coroutines.*
+import android.util.Log
 
 object MqttManager {
-    private const val broker = "tcp://192.168.2.64:1883"
-    private const val topic = "wearos/buttons"
+    private const val TAG = "MqttManager"
+    private const val BROKER_URL = "tcp://192.168.2.64:1883"
     private val clientId = MqttClient.generateClientId()
-    private val persistence = MemoryPersistence()
-    private lateinit var client: MqttClient
+
+    private var client: MqttClient? = null
+
+    // Ein Listener, den die UI setzen kann
+    var onConfigMessage: ((String) -> Unit)? = null
 
     fun init() {
-        client = MqttClient(broker, clientId, persistence)
-        GlobalScope.launch(Dispatchers.IO) {
-            try {
-                client.connect()
-            } catch (e: Exception) {
-                e.printStackTrace()
+        try {
+            client = MqttClient(BROKER_URL, clientId, MemoryPersistence())
+            val options = MqttConnectOptions().apply {
+                isCleanSession = true
             }
+
+            client?.setCallback(object : MqttCallback {
+                override fun connectionLost(cause: Throwable?) {
+                    Log.w(TAG, "Connection lost: ${cause?.message}")
+                }
+
+                override fun messageArrived(topic: String?, message: MqttMessage?) {
+                    val msg = message.toString()
+                    Log.i(TAG, "Message arrived: $topic -> $msg")
+
+                    if (topic == "wearos/buttons/config") {
+                        onConfigMessage?.invoke(msg)
+                    }
+                }
+
+                override fun deliveryComplete(token: IMqttDeliveryToken?) {}
+            })
+
+            client?.connect(options)
+            Log.i(TAG, "Connected to MQTT broker")
+
+            // direkt auf das Config-Topic subscriben
+            client?.subscribe("wearos/buttons/config", 1)
+
+        } catch (e: Exception) {
+            Log.e(TAG, "Error connecting to broker", e)
         }
     }
 
-    fun publish(message: String) {
-        GlobalScope.launch(Dispatchers.IO) {
-            try {
-                if (!client.isConnected) client.connect()
-                client.publish(topic, MqttMessage(message.toByteArray()))
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
+    fun publish(topic: String, payload: String) {
+        try {
+            val message = MqttMessage(payload.toByteArray())
+            message.qos = 1
+            client?.publish(topic, message)
+        } catch (e: Exception) {
+            Log.e(TAG, "Publish error", e)
+        }
+    }
+
+    fun disconnect() {
+        try {
+            client?.disconnect()
+        } catch (e: Exception) {
+            Log.e(TAG, "Disconnect error", e)
         }
     }
 }
+
