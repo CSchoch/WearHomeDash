@@ -78,6 +78,12 @@ dependencies {
     implementation("androidx.wear.compose:compose-foundation:1.3.1")
     implementation("androidx.wear.compose:compose-navigation:1.3.1")
 
+    // Compose Animation (AnimatedVisibility, expandVertically, etc.)
+    implementation("androidx.compose.animation:animation:1.6.7")
+
+    // Coroutines
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+
     // Compose Navigation
     implementation("androidx.navigation:navigation-compose:2.7.7")
 
