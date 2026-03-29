@@ -23,6 +23,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -49,25 +54,49 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
+import org.json.JSONObject
 
-/** A single action that can be triggered by publishing an MQTT message. */
-data class ActionConfig(
-    val label: String,
+// ---------------------------------------------------------------------------
+// Data models
+// ---------------------------------------------------------------------------
+
+/** An MQTT message sent when an actor row is swiped in one direction. */
+data class SwipeAction(
     val topic: String,
     val payload: String
 )
 
-/** A named actor (device / control group) that owns one or more actions. */
+/**
+ * A single tappable action shown when an actor is expanded.
+ * [icon] is an optional Material Icon name in snake_case (e.g. "light_mode").
+ * Falls back to [label] text when the icon is not found.
+ */
+data class ActionConfig(
+    val label: String,
+    val icon: String?,
+    val topic: String,
+    val payload: String
+)
+
+/**
+ * A named actor (device / control group).
+ * [swipeLeft] and [swipeRight] are optional – swiping does nothing if absent.
+ */
 data class ActorConfig(
     val name: String,
+    val swipeLeft: SwipeAction?,
+    val swipeRight: SwipeAction?,
     val actions: List<ActionConfig>
 )
+
+// ---------------------------------------------------------------------------
+// Activity
+// ---------------------------------------------------------------------------
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Connect to the broker on an IO thread so the main thread is never blocked.
         lifecycleScope.launch(Dispatchers.IO) {
             MqttManager.init()
         }
@@ -79,32 +108,13 @@ class MainActivity : ComponentActivity() {
                 ActorListScreen(actors = actors)
             }
 
-            // The MQTT callback arrives on a background thread – post updates to main.
             MqttManager.onConfigMessage = { json ->
                 Handler(Looper.getMainLooper()).post {
                     try {
-                        val parsed = JSONArray(json)
                         actors.clear()
+                        val parsed = JSONArray(json)
                         for (i in 0 until parsed.length()) {
-                            val obj = parsed.getJSONObject(i)
-                            val actionsArray = obj.getJSONArray("actions")
-                            val actionList = mutableListOf<ActionConfig>()
-                            for (j in 0 until actionsArray.length()) {
-                                val a = actionsArray.getJSONObject(j)
-                                actionList.add(
-                                    ActionConfig(
-                                        label = a.getString("label"),
-                                        topic = a.getString("topic"),
-                                        payload = a.getString("payload")
-                                    )
-                                )
-                            }
-                            actors.add(
-                                ActorConfig(
-                                    name = obj.getString("name"),
-                                    actions = actionList
-                                )
-                            )
+                            actors.add(parsed.getJSONObject(i).toActorConfig())
                         }
                     } catch (e: Exception) {
                         Log.e("MainActivity", "JSON parse error", e)
@@ -116,15 +126,55 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Trigger a manual reconnect attempt every time the screen becomes active.
-        lifecycleScope.launch(Dispatchers.IO) {
-            MqttManager.reconnectIfNeeded()
-        }
+        lifecycleScope.launch(Dispatchers.IO) { MqttManager.reconnectIfNeeded() }
     }
 
     override fun onDestroy() {
         super.onDestroy()
         MqttManager.disconnect()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// JSON helpers
+// ---------------------------------------------------------------------------
+
+private fun JSONObject.toSwipeAction(): SwipeAction =
+    SwipeAction(topic = getString("topic"), payload = getString("payload"))
+
+private fun JSONObject.toActionConfig(): ActionConfig =
+    ActionConfig(
+        label  = getString("label"),
+        icon   = optString("icon").takeIf { it.isNotEmpty() },
+        topic  = getString("topic"),
+        payload = getString("payload")
+    )
+
+private fun JSONObject.toActorConfig(): ActorConfig {
+    val actionsArray = optJSONArray("actions") ?: JSONArray()
+    return ActorConfig(
+        name       = getString("name"),
+        swipeLeft  = optJSONObject("swipeLeft")?.toSwipeAction(),
+        swipeRight = optJSONObject("swipeRight")?.toSwipeAction(),
+        actions    = (0 until actionsArray.length()).map { actionsArray.getJSONObject(it).toActionConfig() }
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Icon lookup – Material Icons by snake_case name via reflection
+// (works in debug; for minified release builds add a keep rule for
+//  androidx.compose.material.icons.**)
+// ---------------------------------------------------------------------------
+
+private fun getIconByName(name: String): ImageVector? {
+    return try {
+        val pascal = name.split("_")
+            .joinToString("") { it.replaceFirstChar(Char::uppercase) }
+        val clazz  = Class.forName("androidx.compose.material.icons.filled.${pascal}Kt")
+        val method = clazz.getDeclaredMethod("get$pascal", Icons.Filled::class.java)
+        method.invoke(null, Icons.Filled) as? ImageVector
+    } catch (_: Throwable) {
+        null
     }
 }
 
@@ -136,7 +186,6 @@ class MainActivity : ComponentActivity() {
 fun ActorListScreen(actors: List<ActorConfig>) {
     var expandedActorName by remember { mutableStateOf<String?>(null) }
 
-    // Auto-collapse the expanded actor after 10 seconds of inactivity.
     LaunchedEffect(expandedActorName) {
         if (expandedActorName != null) {
             delay(10_000)
@@ -155,7 +204,7 @@ fun ActorListScreen(actors: List<ActorConfig>) {
                 ConnectionStatusDot()
                 Spacer(modifier = Modifier.size(8.dp))
                 Text(
-                    text = "Waiting for\nMQTT config…",
+                    text  = "Waiting for\nMQTT config…",
                     textAlign = TextAlign.Center,
                     color = Color.Gray
                 )
@@ -168,15 +217,9 @@ fun ActorListScreen(actors: List<ActorConfig>) {
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black),
-        contentPadding = PaddingValues(
-            top = 24.dp,
-            bottom = 24.dp,
-            start = 8.dp,
-            end = 8.dp
-        ),
+        contentPadding = PaddingValues(top = 24.dp, bottom = 24.dp, start = 8.dp, end = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        // Connection status header
         item {
             Row(
                 modifier = Modifier
@@ -188,7 +231,7 @@ fun ActorListScreen(actors: List<ActorConfig>) {
                 ConnectionStatusDot()
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = if (MqttManager.isConnected) "Connected" else "Reconnecting…",
+                    text  = if (MqttManager.isConnected) "Connected" else "Reconnecting…",
                     fontSize = 10.sp,
                     color = Color.Gray
                 )
@@ -197,9 +240,9 @@ fun ActorListScreen(actors: List<ActorConfig>) {
 
         items(actors) { actor ->
             ActorItem(
-                actor = actor,
+                actor      = actor,
                 isExpanded = expandedActorName == actor.name,
-                onToggle = {
+                onToggle   = {
                     expandedActorName =
                         if (expandedActorName == actor.name) null else actor.name
                 }
@@ -224,37 +267,115 @@ fun ConnectionStatusDot() {
     )
 }
 
+/**
+ * Actor row.
+ *  • Tap  → expand / collapse action chips
+ *  • Swipe right → publish [ActorConfig.swipeRight] (if configured)
+ *  • Swipe left  → publish [ActorConfig.swipeLeft]  (if configured)
+ */
 @Composable
 fun ActorItem(
     actor: ActorConfig,
     isExpanded: Boolean,
     onToggle: () -> Unit
 ) {
+    var swipeOffset   by remember { mutableStateOf(0f) }
+    var flashSuccess  by remember { mutableStateOf<Boolean?>(null) }
+    val swipeThreshold = 100f
+
+    LaunchedEffect(flashSuccess) {
+        if (flashSuccess != null) {
+            delay(500)
+            flashSuccess = null
+        }
+    }
+
+    val hasLeft  = actor.swipeLeft  != null
+    val hasRight = actor.swipeRight != null
+    val swipeProgress = (kotlin.math.abs(swipeOffset) / swipeThreshold).coerceIn(0f, 1f)
+
+    val bgColor = when {
+        flashSuccess == true  -> Color(0xFF4CAF50)
+        flashSuccess == false -> Color(0xFFF44336)
+        swipeOffset >  40f && hasRight -> Color(0xFF2E7D32).copy(alpha = 0.25f + swipeProgress * 0.55f)
+        swipeOffset < -40f && hasLeft  -> Color(0xFF1565C0).copy(alpha = 0.25f + swipeProgress * 0.55f)
+        isExpanded -> Color(0xFF1E3A5F)
+        else       -> Color(0xFF2C2C2E)
+    }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        // Actor row – tap to expand / collapse actions
-        Chip(
-            onClick = onToggle,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ChipDefaults.chipColors(
-                backgroundColor = if (isExpanded) Color(0xFF1E3A5F) else Color(0xFF2C2C2E)
-            ),
-            label = {
-                Text(
-                    text = actor.name,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-            }
-        )
+        // ── Actor chip ──────────────────────────────────────────────────────
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .pointerInput(actor.name) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            when {
+                                swipeOffset >=  swipeThreshold && hasRight ->
+                                    flashSuccess = MqttManager.publish(
+                                        actor.swipeRight!!.topic,
+                                        actor.swipeRight.payload
+                                    )
+                                swipeOffset <= -swipeThreshold && hasLeft ->
+                                    flashSuccess = MqttManager.publish(
+                                        actor.swipeLeft!!.topic,
+                                        actor.swipeLeft.payload
+                                    )
+                            }
+                            swipeOffset = 0f
+                        },
+                        onDragCancel = { swipeOffset = 0f }
+                    ) { _, dragAmount ->
+                        swipeOffset += dragAmount
+                    }
+                }
+        ) {
+            Chip(
+                onClick  = onToggle,
+                modifier = Modifier.fillMaxWidth(),
+                colors   = ChipDefaults.chipColors(backgroundColor = bgColor),
+                label    = {
+                    // ← actor name →  with directional hints when swipe actions exist
+                    if (hasLeft) {
+                        Icon(
+                            imageVector = Icons.Filled.ChevronLeft,
+                            contentDescription = "swipe left",
+                            tint = Color.Gray.copy(alpha = 0.6f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    } else {
+                        Spacer(Modifier.width(14.dp))
+                    }
+                    Text(
+                        text       = actor.name,
+                        fontWeight = FontWeight.Bold,
+                        maxLines   = 1,
+                        modifier   = Modifier.weight(1f),
+                        textAlign  = TextAlign.Center
+                    )
+                    if (hasRight) {
+                        Icon(
+                            imageVector = Icons.Filled.ChevronRight,
+                            contentDescription = "swipe right",
+                            tint = Color.Gray.copy(alpha = 0.6f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    } else {
+                        Spacer(Modifier.width(14.dp))
+                    }
+                }
+            )
+        }
 
-        // Action rows – animated expand / collapse
+        // ── Action chips (animated expand) ──────────────────────────────────
         AnimatedVisibility(
             visible = isExpanded,
-            enter = expandVertically(),
-            exit = shrinkVertically()
+            enter   = expandVertically(),
+            exit    = shrinkVertically()
         ) {
             Column(
                 modifier = Modifier
@@ -270,61 +391,50 @@ fun ActorItem(
     }
 }
 
+/**
+ * Action chip – tap only.
+ * Shows a Material Icon when [ActionConfig.icon] resolves, otherwise the label text.
+ * Flashes green on success, red when not connected.
+ */
 @Composable
 fun ActionItem(action: ActionConfig) {
-    var swipeOffset by remember { mutableStateOf(0f) }
     var flashSuccess by remember { mutableStateOf<Boolean?>(null) }
-    val swipeThreshold = 100f // pixels
 
-    // Reset the flash colour after a short delay.
     LaunchedEffect(flashSuccess) {
         if (flashSuccess != null) {
-            delay(600)
+            delay(500)
             flashSuccess = null
         }
     }
 
-    fun triggerAction() {
-        flashSuccess = MqttManager.publish(action.topic, action.payload)
+    val iconVector = remember(action.icon) { action.icon?.let { getIconByName(it) } }
+
+    val bgColor = when (flashSuccess) {
+        true  -> Color(0xFF4CAF50)
+        false -> Color(0xFFF44336)
+        null  -> Color(0xFF3A3A3C)
     }
 
-    val swipeProgress = (kotlin.math.abs(swipeOffset) / swipeThreshold).coerceIn(0f, 1f)
-    val bgColor = when {
-        flashSuccess == true  -> Color(0xFF4CAF50)                    // green – success
-        flashSuccess == false -> Color(0xFFF44336)                    // red   – not connected
-        swipeOffset > 40f     -> Color(0xFF4CAF50).copy(alpha = 0.15f + swipeProgress * 0.65f)
-        swipeOffset < -40f    -> Color(0xFFF44336).copy(alpha = 0.15f + swipeProgress * 0.65f)
-        else                  -> Color(0xFF3A3A3C)
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pointerInput(action.label) {
-                detectHorizontalDragGestures(
-                    onDragEnd = {
-                        if (kotlin.math.abs(swipeOffset) >= swipeThreshold) {
-                            triggerAction()
-                        }
-                        swipeOffset = 0f
-                    },
-                    onDragCancel = { swipeOffset = 0f }
-                ) { _, dragAmount ->
-                    swipeOffset += dragAmount
-                }
-            }
-    ) {
-        Chip(
-            onClick = { triggerAction() },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ChipDefaults.chipColors(backgroundColor = bgColor),
-            label = {
-                Text(
-                    text = action.label,
-                    fontSize = 12.sp,
-                    maxLines = 1
+    Chip(
+        onClick  = { flashSuccess = MqttManager.publish(action.topic, action.payload) },
+        modifier = Modifier.fillMaxWidth(),
+        colors   = ChipDefaults.chipColors(backgroundColor = bgColor),
+        icon     = if (iconVector != null) {
+            {
+                Icon(
+                    imageVector      = iconVector,
+                    contentDescription = action.label,
+                    tint             = Color.White,
+                    modifier         = Modifier.size(20.dp)
                 )
             }
-        )
-    }
+        } else null,
+        label = {
+            Text(
+                text     = action.label,
+                fontSize = 12.sp,
+                maxLines = 1
+            )
+        }
+    )
 }

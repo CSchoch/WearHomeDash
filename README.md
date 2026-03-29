@@ -7,11 +7,13 @@ A Wear OS smartwatch dashboard for controlling smart-home devices via MQTT.
 | Feature | Description |
 |---|---|
 | Single-page actor list | All actors displayed in a scrollable list |
-| Expandable actions | Tap an actor to reveal its actions (auto-collapses after 10 s) |
-| Tap to trigger | Tap an action chip to publish its MQTT message |
-| Swipe left / right to trigger | Swipe any action chip in either direction to publish |
+| Tap to expand actions | Tap an actor to reveal its action chips (auto-collapses after 10 s) |
+| Tap action to trigger | Each action chip publishes its own MQTT message |
+| Swipe actor left / right | Each direction publishes its own separately configured MQTT message |
+| Material Icon support | Actions can show a Material Icon by name instead of plain text |
+| Directional hints | `‹` / `›` chevrons appear on actors that have swipe actions configured |
 | Visual feedback | Chip flashes **green** on success, **red** if not connected |
-| Connection indicator | Small dot at the top of the list – green = connected, red = reconnecting |
+| Connection indicator | Dot at top of list – green = connected, red = reconnecting |
 | Auto-reconnect | Reconnects automatically on network drops and when the watch wakes |
 
 ---
@@ -33,9 +35,8 @@ Default: `tcp://192.168.2.64:1883`
 
 ### 2 – Publish the actor / action config
 
-The app subscribes to the topic `wearos/actors/config` at startup and after
-every reconnect. Send a **retained** JSON message to that topic and the watch
-will update its list automatically.
+The app subscribes to `wearos/actors/config` at startup and after every
+reconnect. Send a **retained** JSON message to that topic.
 
 #### Message format
 
@@ -43,11 +44,14 @@ will update its list automatically.
 [
   {
     "name": "Actor display name",
+    "swipeLeft":  { "topic": "mqtt/topic", "payload": "value" },
+    "swipeRight": { "topic": "mqtt/topic", "payload": "value" },
     "actions": [
       {
-        "label": "Short button label",
+        "label": "Short label",
+        "icon":  "material_icon_name",
         "topic": "mqtt/topic/to/publish",
-        "payload": "value to send"
+        "payload": "value"
       }
     ]
   }
@@ -56,81 +60,172 @@ will update its list automatically.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `name` | string | yes | Actor display name shown in the list |
-| `actions` | array | yes | One or more actions for this actor |
-| `actions[].label` | string | yes | Short label shown on the action chip |
-| `actions[].topic` | string | yes | MQTT topic to publish to when triggered |
-| `actions[].payload` | string | yes | MQTT payload value |
+| `name` | string | yes | Actor display name |
+| `swipeLeft` | object | no | MQTT message sent when the actor row is swiped left |
+| `swipeLeft.topic` | string | yes (if swipeLeft set) | Topic to publish |
+| `swipeLeft.payload` | string | yes (if swipeLeft set) | Payload to send |
+| `swipeRight` | object | no | MQTT message sent when the actor row is swiped right |
+| `actions` | array | yes | One or more tappable action chips |
+| `actions[].label` | string | yes | Label shown on the chip (also used as icon description) |
+| `actions[].icon` | string | no | Material Icon name in **snake_case** – see list below |
+| `actions[].topic` | string | yes | Topic to publish on tap |
+| `actions[].payload` | string | yes | Payload to send on tap |
 
-#### Example – mosquitto_pub
+> **swipeLeft / swipeRight are optional.** If omitted for a direction, swiping
+> that way does nothing and no chevron indicator is shown.
+
+---
+
+### 3 – Full example
 
 ```bash
 mosquitto_pub -h 192.168.2.64 -t wearos/actors/config -r -m '[
   {
     "name": "Living Room Light",
+    "swipeLeft":  { "topic": "home/light/living", "payload": "OFF" },
+    "swipeRight": { "topic": "home/light/living", "payload": "ON"  },
     "actions": [
-      { "label": "On",  "topic": "home/light/living", "payload": "ON"  },
-      { "label": "Off", "topic": "home/light/living", "payload": "OFF" },
-      { "label": "50%", "topic": "home/light/living/brightness", "payload": "50" }
+      { "label": "On",   "icon": "light_mode",      "topic": "home/light/living",            "payload": "ON"  },
+      { "label": "Off",  "icon": "nightlight",       "topic": "home/light/living",            "payload": "OFF" },
+      { "label": "50%",  "icon": "brightness_medium","topic": "home/light/living/brightness", "payload": "50"  },
+      { "label": "100%", "icon": "brightness_high",  "topic": "home/light/living/brightness", "payload": "100" }
     ]
   },
   {
     "name": "Thermostat",
+    "swipeLeft":  { "topic": "home/thermostat/mode", "payload": "off"  },
+    "swipeRight": { "topic": "home/thermostat/mode", "payload": "heat" },
     "actions": [
-      { "label": "20°C", "topic": "home/thermostat/setpoint", "payload": "20" },
-      { "label": "22°C", "topic": "home/thermostat/setpoint", "payload": "22" },
-      { "label": "Off",  "topic": "home/thermostat/mode",     "payload": "off" }
+      { "label": "20°C", "icon": "thermostat", "topic": "home/thermostat/setpoint", "payload": "20" },
+      { "label": "22°C", "icon": "thermostat", "topic": "home/thermostat/setpoint", "payload": "22" },
+      { "label": "Off",  "icon": "power_settings_new", "topic": "home/thermostat/mode", "payload": "off" }
     ]
   },
   {
     "name": "Front Door",
     "actions": [
-      { "label": "Unlock", "topic": "home/door/front/lock", "payload": "UNLOCK" },
-      { "label": "Lock",   "topic": "home/door/front/lock", "payload": "LOCK"   }
+      { "label": "Unlock", "icon": "lock_open", "topic": "home/door/front/lock", "payload": "UNLOCK" },
+      { "label": "Lock",   "icon": "lock",      "topic": "home/door/front/lock", "payload": "LOCK"   }
+    ]
+  },
+  {
+    "name": "Music",
+    "swipeLeft":  { "topic": "home/music/control", "payload": "previous" },
+    "swipeRight": { "topic": "home/music/control", "payload": "next"     },
+    "actions": [
+      { "label": "Play",  "icon": "play_arrow", "topic": "home/music/control", "payload": "play"  },
+      { "label": "Pause", "icon": "pause",      "topic": "home/music/control", "payload": "pause" },
+      { "label": "Stop",  "icon": "stop",       "topic": "home/music/control", "payload": "stop"  }
     ]
   }
 ]'
 ```
 
-> **Important:** Use `-r` (retain) so the broker re-delivers the config to the
-> watch on every reconnect. Without retain, the watch will show an empty list
-> after a connection drop.
+> **Important:** Always use `-r` (retain) so the broker replays the config on
+> every reconnect. Without retain the watch shows an empty list after a
+> connection drop.
+
+---
+
+## Material Icon names (smart home reference)
+
+Icon names are **snake_case** Material Icon identifiers.
+Browse the full set at https://fonts.google.com/icons – use the icon name
+in lowercase with spaces replaced by underscores.
+
+### Lighting
+| Name | Description |
+|---|---|
+| `light_mode` | Sun / bright light |
+| `nightlight` | Moon / night mode |
+| `brightness_low` | Low brightness |
+| `brightness_medium` | Medium brightness |
+| `brightness_high` | High brightness |
+| `wb_incandescent` | Bulb |
+| `flashlight_on` | Flashlight on |
+| `flashlight_off` | Flashlight off |
+
+### Climate
+| Name | Description |
+|---|---|
+| `thermostat` | Thermostat dial |
+| `ac_unit` | Air conditioning |
+| `heat` | Heating flame |
+| `mode_fan_off` | Fan off |
+| `air` | Fan / air flow |
+| `water_drop` | Humidity |
+
+### Security / Access
+| Name | Description |
+|---|---|
+| `lock` | Locked |
+| `lock_open` | Unlocked |
+| `door_front` | Front door |
+| `garage` | Garage door |
+| `videocam` | Camera |
+| `alarm` | Alarm bell |
+| `security` | Shield |
+
+### Media
+| Name | Description |
+|---|---|
+| `play_arrow` | Play |
+| `pause` | Pause |
+| `stop` | Stop |
+| `skip_next` | Skip next |
+| `skip_previous` | Skip previous |
+| `volume_up` | Volume up |
+| `volume_down` | Volume down |
+| `volume_off` | Mute |
+
+### Power & General
+| Name | Description |
+|---|---|
+| `power_settings_new` | Power on/off |
+| `toggle_on` | Toggle on |
+| `toggle_off` | Toggle off |
+| `refresh` | Restart / reload |
+| `home` | Home |
+| `settings` | Settings gear |
+| `notifications` | Bell / notify |
+
+> If an icon name is not found at runtime the chip falls back to the `label`
+> text. In minified release builds add the ProGuard rule:
+> `-keep class androidx.compose.material.icons.** { *; }`
 
 ---
 
 ## Usage
 
 1. **Browse actors** – Scroll the list to find the device you want to control.
-2. **Expand actions** – Tap an actor row. Its action chips appear below.
-   The row collapses automatically after 10 seconds, or tap it again to close.
-3. **Trigger an action** – Choose one of the two methods:
-   - **Tap** the action chip.
-   - **Swipe left or right** across the action chip.
-4. **Read feedback** – The chip flashes:
-   - Green = message delivered to broker
-   - Red = failed (check connection indicator)
+2. **Swipe the actor row** to trigger the configured swipe action instantly:
+   - Swipe **right** → `swipeRight` payload
+   - Swipe **left**  → `swipeLeft` payload
+   - Small `‹` / `›` chevrons on the chip indicate which directions are active.
+3. **Tap the actor row** to reveal its action chips.
+4. **Tap an action chip** to trigger that specific action.
+5. Actions collapse automatically after 10 seconds; tap the actor again to close early.
 
 ---
 
 ## Troubleshooting
 
 ### Connection indicator stays red
-
-- Verify Wi-Fi / network on the watch.
-- Check `BROKER_URL` in `MqttManager.kt`.
-- The app retries automatically; navigating away and back also forces a
+- Check Wi-Fi / network on the watch.
+- Verify `BROKER_URL` in `MqttManager.kt`.
+- The app retries automatically; switching watch faces and back forces a
   reconnect attempt.
 
 ### Actor list is empty after reconnect
+- Publish the config message with the **retain** flag (`-r`).
 
-- Make sure the config message was published with the **retain** flag (`-r`).
-- Without retain, the broker does not replay the message on re-subscribe.
+### Actions / swipes not working
+- The app silently discards publishes when offline (red indicator).
+- Confirm the topic and payload in the JSON are correct.
 
-### Actions not triggering
-
-- Check the connection indicator – the app silently drops publishes when
-  offline to avoid queueing stale commands.
-- Confirm the topic and payload in the config JSON are correct.
+### Icon not showing – only label text visible
+- Check the icon name is valid snake_case from the Material Icons set.
+- For minified release builds add the ProGuard keep rule listed above.
 
 ---
 
@@ -140,11 +235,6 @@ Requires Android Studio with Wear OS support. Min SDK 29 (Wear OS 2+).
 
 ```bash
 ./gradlew assembleDebug
-```
-
-Install on a paired watch or AVD:
-
-```bash
 adb install app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -154,5 +244,5 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 
 | Topic | Direction | Description |
 |---|---|---|
-| `wearos/actors/config` | Subscribe (watch reads) | JSON actor/action config – send with retain |
-| *(per action)* | Publish (watch writes) | Configurable per action in the JSON |
+| `wearos/actors/config` | Subscribe (watch reads) | JSON config – publish with retain flag |
+| *(per action / swipe)* | Publish (watch writes) | Configured per entry in the JSON |

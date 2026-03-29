@@ -81,6 +81,9 @@ dependencies {
     // Compose Animation (AnimatedVisibility, expandVertically, etc.)
     implementation("androidx.compose.animation:animation:1.6.7")
 
+    // Material Icons – full extended set for icon-name lookup
+    implementation("androidx.compose.material:material-icons-extended:1.6.7")
+
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
 
