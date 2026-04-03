@@ -23,8 +23,20 @@ object MqttManager {
     var isConnected by mutableStateOf(false)
         private set
 
+    /** Last config payload received, buffered in case the handler isn't set yet. */
+    private var bufferedConfigJson: String? = null
+
     /** Called on the MQTT callback thread when a config message arrives. */
     var onConfigMessage: ((String) -> Unit)? = null
+        set(value) {
+            field = value
+            // Replay any message that arrived before the handler was registered.
+            val buffered = bufferedConfigJson
+            if (value != null && buffered != null) {
+                bufferedConfigJson = null
+                value(buffered)
+            }
+        }
 
     fun init() {
         try {
@@ -61,7 +73,12 @@ object MqttManager {
                     val msg = message.toString()
                     Log.i(TAG, "Message arrived: $topic -> $msg")
                     if (topic == CONFIG_TOPIC) {
-                        onConfigMessage?.invoke(msg)
+                        val handler = onConfigMessage
+                        if (handler != null) {
+                            handler(msg)
+                        } else {
+                            bufferedConfigJson = msg
+                        }
                     }
                 }
 
