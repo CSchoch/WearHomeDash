@@ -35,9 +35,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    kotlinOptions {
-        jvmTarget = "11"
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+        }
     }
+
 
     useLibrary("wear-sdk")
 
@@ -63,32 +66,32 @@ dependencies {
     debugImplementation(libs.ui.test.manifest)
 
     // Compose Material & Foundation (inkl. Pager + shadow)
-    implementation("androidx.compose.ui:ui:1.6.7")
-    implementation("androidx.compose.foundation:foundation:1.6.7")
-    implementation("androidx.compose.foundation:foundation-layout:1.6.7")
+    implementation("androidx.compose.ui:ui:1.10.6")
+    implementation("androidx.compose.foundation:foundation:1.10.6")
+    implementation("androidx.compose.foundation:foundation-layout:1.10.6")
     implementation("androidx.compose.material:material:1.6.7")
-    implementation("androidx.compose.runtime:runtime:1.6.7")
+    implementation("androidx.compose.runtime:runtime:1.10.6")
     // Compose
     implementation(platform(libs.compose.bom))
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0") // collectAsStateWithLifecycle
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0") // collectAsStateWithLifecycle
 
 
     // Wear Compose (Material + Foundation + Navigation)
-    implementation("androidx.wear.compose:compose-material:1.3.1")
-    implementation("androidx.wear.compose:compose-foundation:1.3.1")
-    implementation("androidx.wear.compose:compose-navigation:1.3.1")
+    implementation("androidx.wear.compose:compose-material:1.6.0")
+    implementation("androidx.wear.compose:compose-foundation:1.6.0")
+    implementation("androidx.wear.compose:compose-navigation:1.6.0")
 
     // Compose Animation (AnimatedVisibility, expandVertically, etc.)
-    implementation("androidx.compose.animation:animation:1.6.7")
+    implementation("androidx.compose.animation:animation:1.10.6")
 
     // Material Icons – full extended set for icon-name lookup
-    implementation("androidx.compose.material:material-icons-extended:1.6.7")
+    implementation("androidx.compose.material:material-icons-extended:1.7.8")
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
 
     // Compose Navigation
-    implementation("androidx.navigation:navigation-compose:2.7.7")
+    implementation("androidx.navigation:navigation-compose:2.9.7")
 
     // Paho MQTT Client für Android
     implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
