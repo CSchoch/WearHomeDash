@@ -96,6 +96,12 @@ data class ActorConfig(
 // ---------------------------------------------------------------------------
 
 class MainActivity : ComponentActivity() {
+
+    companion object {
+        private const val PREFS_NAME = "mqtt_config"
+        private const val PREFS_KEY  = "last_config_json"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()   // dismiss the splash screen immediately
         super.onCreate(savedInstanceState)
@@ -104,14 +110,35 @@ class MainActivity : ComponentActivity() {
             MqttManager.init()
         }
 
+        // Load the last-known config so the UI is not stuck if MQTT sends nothing new.
+        val cachedJson = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getString(PREFS_KEY, null)
+
         setContent {
-            val actors = remember { mutableStateListOf<ActorConfig>() }
+            val actors = remember {
+                mutableStateListOf<ActorConfig>().also { list ->
+                    cachedJson?.let { json ->
+                        try {
+                            val parsed = JSONArray(json)
+                            for (i in 0 until parsed.length()) {
+                                list.add(parsed.getJSONObject(i).toActorConfig())
+                            }
+                        } catch (e: Exception) {
+                            Log.e("MainActivity", "Error loading cached config", e)
+                        }
+                    }
+                }
+            }
 
             MaterialTheme {
                 ActorListScreen(actors = actors)
             }
 
             MqttManager.onConfigMessage = { json ->
+                // Persist the new config so the next launch doesn't need to wait.
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .edit().putString(PREFS_KEY, json).apply()
+
                 Handler(Looper.getMainLooper()).post {
                     try {
                         actors.clear()
