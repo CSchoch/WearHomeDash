@@ -14,7 +14,7 @@ import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
 object MqttManager {
     private const val TAG = "MqttManager"
     private const val BROKER_URL = "tcp://192.168.2.64:1883"
-    private const val CONFIG_TOPIC = "wearos/actors/config"
+    private const val CONFIG_TOPIC = "wearos/buttons/config"
     private val clientId = MqttClient.generateClientId()
 
     private var client: MqttClient? = null
