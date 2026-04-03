@@ -64,7 +64,9 @@ reconnect. Send a **retained** JSON message to that topic.
 | `swipeLeft` | object | no | MQTT message sent when the actor row is swiped left |
 | `swipeLeft.topic` | string | yes (if swipeLeft set) | Topic to publish |
 | `swipeLeft.payload` | string | yes (if swipeLeft set) | Payload to send |
+| `swipeLeft.icon` | string | no | Material Icon shown as left-side hint; falls back to `‹` chevron |
 | `swipeRight` | object | no | MQTT message sent when the actor row is swiped right |
+| `swipeRight.icon` | string | no | Material Icon shown as right-side hint; falls back to `›` chevron |
 | `actions` | array | yes | One or more tappable action chips |
 | `actions[].label` | string | yes | Label shown on the chip (also used as icon description) |
 | `actions[].icon` | string | no | Material Icon name in **snake_case** – see list below |
@@ -82,8 +84,8 @@ reconnect. Send a **retained** JSON message to that topic.
 mosquitto_pub -h 192.168.2.64 -t wearos/actors/config -r -m '[
   {
     "name": "Living Room Light",
-    "swipeLeft":  { "topic": "home/light/living", "payload": "OFF" },
-    "swipeRight": { "topic": "home/light/living", "payload": "ON"  },
+    "swipeLeft":  { "topic": "home/light/living", "payload": "OFF", "icon": "nightlight"  },
+    "swipeRight": { "topic": "home/light/living", "payload": "ON",  "icon": "light_mode"  },
     "actions": [
       { "label": "On",   "icon": "light_mode",      "topic": "home/light/living",            "payload": "ON"  },
       { "label": "Off",  "icon": "nightlight",       "topic": "home/light/living",            "payload": "OFF" },
@@ -93,8 +95,8 @@ mosquitto_pub -h 192.168.2.64 -t wearos/actors/config -r -m '[
   },
   {
     "name": "Thermostat",
-    "swipeLeft":  { "topic": "home/thermostat/mode", "payload": "off"  },
-    "swipeRight": { "topic": "home/thermostat/mode", "payload": "heat" },
+    "swipeLeft":  { "topic": "home/thermostat/mode", "payload": "off",  "icon": "ac_unit" },
+    "swipeRight": { "topic": "home/thermostat/mode", "payload": "heat", "icon": "heat"    },
     "actions": [
       { "label": "20°C", "icon": "thermostat", "topic": "home/thermostat/setpoint", "payload": "20" },
       { "label": "22°C", "icon": "thermostat", "topic": "home/thermostat/setpoint", "payload": "22" },
@@ -110,8 +112,8 @@ mosquitto_pub -h 192.168.2.64 -t wearos/actors/config -r -m '[
   },
   {
     "name": "Music",
-    "swipeLeft":  { "topic": "home/music/control", "payload": "previous" },
-    "swipeRight": { "topic": "home/music/control", "payload": "next"     },
+    "swipeLeft":  { "topic": "home/music/control", "payload": "previous", "icon": "skip_previous" },
+    "swipeRight": { "topic": "home/music/control", "payload": "next",     "icon": "skip_next"     },
     "actions": [
       { "label": "Play",  "icon": "play_arrow", "topic": "home/music/control", "payload": "play"  },
       { "label": "Pause", "icon": "pause",      "topic": "home/music/control", "payload": "pause" },

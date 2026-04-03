@@ -64,7 +64,8 @@ import org.json.JSONObject
 /** An MQTT message sent when an actor row is swiped in one direction. */
 data class SwipeAction(
     val topic: String,
-    val payload: String
+    val payload: String,
+    val icon: String? = null   // optional Material Icon name (snake_case)
 )
 
 /**
@@ -142,7 +143,11 @@ class MainActivity : ComponentActivity() {
 // ---------------------------------------------------------------------------
 
 private fun JSONObject.toSwipeAction(): SwipeAction =
-    SwipeAction(topic = getString("topic"), payload = getString("payload"))
+    SwipeAction(
+        topic   = getString("topic"),
+        payload = getString("payload"),
+        icon    = optString("icon").takeIf { it.isNotEmpty() }
+    )
 
 private fun JSONObject.toActionConfig(): ActionConfig =
     ActionConfig(
@@ -296,6 +301,9 @@ fun ActorItem(
     val hasRight = actor.swipeRight != null
     val swipeProgress = (kotlin.math.abs(swipeOffset) / swipeThreshold).coerceIn(0f, 1f)
 
+    val leftIcon  = remember(actor.swipeLeft?.icon)  { actor.swipeLeft?.icon?.let  { getIconByName(it) } }
+    val rightIcon = remember(actor.swipeRight?.icon) { actor.swipeRight?.icon?.let { getIconByName(it) } }
+
     val bgColor = when {
         flashSuccess == true  -> Color(0xFF4CAF50)
         flashSuccess == false -> Color(0xFFF44336)
@@ -341,13 +349,13 @@ fun ActorItem(
                 modifier = Modifier.fillMaxWidth(),
                 colors   = ChipDefaults.chipColors(backgroundColor = bgColor),
                 label    = {
-                    // ← actor name →  with directional hints when swipe actions exist
+                    // left swipe indicator: custom icon or fallback chevron
                     if (hasLeft) {
                         Icon(
-                            imageVector = Icons.Filled.ChevronLeft,
+                            imageVector        = leftIcon ?: Icons.Filled.ChevronLeft,
                             contentDescription = "swipe left",
-                            tint = Color.Gray.copy(alpha = 0.6f),
-                            modifier = Modifier.size(14.dp)
+                            tint               = Color.Gray.copy(alpha = 0.6f),
+                            modifier           = Modifier.size(14.dp)
                         )
                     } else {
                         Spacer(Modifier.width(14.dp))
@@ -359,12 +367,13 @@ fun ActorItem(
                         modifier   = Modifier.weight(1f),
                         textAlign  = TextAlign.Center
                     )
+                    // right swipe indicator: custom icon or fallback chevron
                     if (hasRight) {
                         Icon(
-                            imageVector = Icons.Filled.ChevronRight,
+                            imageVector        = rightIcon ?: Icons.Filled.ChevronRight,
                             contentDescription = "swipe right",
-                            tint = Color.Gray.copy(alpha = 0.6f),
-                            modifier = Modifier.size(14.dp)
+                            tint               = Color.Gray.copy(alpha = 0.6f),
+                            modifier           = Modifier.size(14.dp)
                         )
                     } else {
                         Spacer(Modifier.width(14.dp))
