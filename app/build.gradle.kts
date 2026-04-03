@@ -66,39 +66,39 @@ dependencies {
     debugImplementation(libs.ui.test.manifest)
 
     // Compose Material & Foundation (inkl. Pager + shadow)
-    implementation("androidx.compose.ui:ui:1.10.6")
-    implementation("androidx.compose.foundation:foundation:1.10.6")
-    implementation("androidx.compose.foundation:foundation-layout:1.10.6")
-    implementation("androidx.compose.material:material:1.6.7")
-    implementation("androidx.compose.runtime:runtime:1.10.6")
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.foundation)
+    implementation(libs.androidx.foundation.layout)
+    implementation(libs.androidx.material)
+    implementation(libs.androidx.runtime)
     // Compose
     implementation(platform(libs.compose.bom))
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0") // collectAsStateWithLifecycle
+    implementation(libs.androidx.lifecycle.runtime.compose) // collectAsStateWithLifecycle
 
 
     // Wear Compose (Material + Foundation + Navigation)
-    implementation("androidx.wear.compose:compose-material:1.6.0")
-    implementation("androidx.wear.compose:compose-foundation:1.6.0")
-    implementation("androidx.wear.compose:compose-navigation:1.6.0")
+    implementation(libs.compose.material)
+    implementation(libs.compose.foundation)
+    implementation(libs.androidx.compose.navigation)
 
     // Compose Animation (AnimatedVisibility, expandVertically, etc.)
-    implementation("androidx.compose.animation:animation:1.10.6")
+    implementation(libs.androidx.compose.animation)
 
     // Material Icons – full extended set for icon-name lookup
-    implementation("androidx.compose.material:material-icons-extended:1.7.8")
+    implementation(libs.androidx.compose.material.icons.extended)
 
     // Coroutines
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    implementation(libs.kotlinx.coroutines.android)
 
     // Compose Navigation
-    implementation("androidx.navigation:navigation-compose:2.9.7")
+    implementation(libs.androidx.navigation.compose)
 
     // Paho MQTT Client für Android
-    implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
-    implementation("org.eclipse.paho:org.eclipse.paho.android.service:1.1.1")
+    implementation(libs.org.eclipse.paho.client.mqttv3)
+    implementation(libs.org.eclipse.paho.android.service)
 
     // LocalBroadcastManager aus AndroidX
-    implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
+    implementation(libs.androidx.localbroadcastmanager)
 
     // Testing
     androidTestImplementation(platform(libs.compose.bom))
