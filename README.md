@@ -242,7 +242,7 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 
 ## MQTT topic reference
 
-| Topic | Direction | Description |
-|---|---|---|
-| `wearos/actors/config` | Subscribe (watch reads) | JSON config – publish with retain flag |
-| *(per action / swipe)* | Publish (watch writes) | Configured per entry in the JSON |
+| Topic                   | Direction | Description |
+|-------------------------|---|---|
+| `wearos/buttons/config` | Subscribe (watch reads) | JSON config – publish with retain flag |
+| *(per action / swipe)*  | Publish (watch writes) | Configured per entry in the JSON |
