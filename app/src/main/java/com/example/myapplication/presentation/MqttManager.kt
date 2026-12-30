@@ -35,6 +35,7 @@ object MqttManager {
     private const val TAG = "MqttManager"
     private const val INITIAL_RETRY_DELAY_S = 1L
     private const val MAX_RETRY_DELAY_S = 60L
+    private const val CONNECT_TIMEOUT_S = 20L
     private const val PUBLISH_TIMEOUT_MS = 5_000L
     private const val DISCONNECT_TIMEOUT_MS = 1_000L
 
@@ -46,7 +47,7 @@ object MqttManager {
     // Only touched on [executor].
     private var owner: Any? = null
     private var settings: MqttSettings? = null
-    private var retry: ScheduledFuture<*>? = null
+    private var pending: ScheduledFuture<*>? = null   // next retry or connect timeout
     private var retryDelayS = INITIAL_RETRY_DELAY_S
 
     /** Compose-observable connection state – reads in UI are automatically updated. */
@@ -146,7 +147,8 @@ object MqttManager {
 
     private fun connect(target: MqttAsyncClient) {
         if (target !== client) return
-        retry?.cancel(false)
+        pending?.cancel(false)
+        pending = executor.schedule({ abortConnect(target) }, CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
         val options = MqttConnectOptions().apply {
             isCleanSession = true
             connectionTimeout = 10
@@ -166,11 +168,27 @@ object MqttManager {
         }
     }
 
+    /**
+     * Replaces a client whose connection attempt got stuck. Paho's connection timeout only covers
+     * the TCP connect; it waits forever for a broker that accepts but never answers.
+     */
+    private fun abortConnect(target: MqttAsyncClient) {
+        val current = settings
+        if (target !== client || current == null || target.isConnected) return
+        Log.w(TAG, "Connecting timed out")
+        shutdownClient()
+        settings = current
+        val replacement = createClient(current)
+        client = replacement
+        onDisconnected(replacement)
+    }
+
     private fun onConnected(target: MqttAsyncClient) {
         val topic = settings?.configTopic
         if (target !== client || topic == null) return
         Log.i(TAG, "Connected to MQTT broker")
         isConnected = true
+        pending?.cancel(false)
         retryDelayS = INITIAL_RETRY_DELAY_S
         // Needed after every connect because a clean session drops subscriptions.
         try {
@@ -190,8 +208,8 @@ object MqttManager {
     private fun onDisconnected(target: MqttAsyncClient) {
         if (target !== client) return
         isConnected = false
-        retry?.cancel(false)
-        retry = executor.schedule({ connect(target) }, retryDelayS, TimeUnit.SECONDS)
+        pending?.cancel(false)
+        pending = executor.schedule({ connect(target) }, retryDelayS, TimeUnit.SECONDS)
         retryDelayS = (retryDelayS * 2).coerceAtMost(MAX_RETRY_DELAY_S)
     }
 
@@ -199,7 +217,7 @@ object MqttManager {
         val old = client ?: return
         client = null
         settings = null
-        retry?.cancel(false)
+        pending?.cancel(false)
         isConnected = false
         _config.value = null
         try {
