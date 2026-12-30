@@ -21,7 +21,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.example.myapplication"
+        applicationId = "de.schoch.wearhomedash"
         minSdk = 29
         targetSdk = 36
         versionCode = appVersionCode

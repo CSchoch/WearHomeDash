@@ -284,8 +284,10 @@ Then add these repository secrets under
 
 ### Installing
 
-The first signed release cannot be installed over a debug build; uninstall that
-first with `adb uninstall com.example.myapplication`.
+A signed release cannot be installed over a debug build; uninstall that first
+with `adb uninstall de.schoch.wearhomedash`. Builds from before V1.0.0 used the
+ID `com.example.myapplication` and stay installed as a separate app until you
+uninstall them.
 
 ```bash
 adb install WearHomeDash-1.0.0.apk
