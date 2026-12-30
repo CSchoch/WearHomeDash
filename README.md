@@ -12,7 +12,8 @@ A Wear OS smartwatch dashboard for controlling smart-home devices via MQTT.
 | Swipe actor left / right | Each direction publishes its own separately configured MQTT message |
 | Material Icon support | Actions can show a Material Icon by name instead of plain text |
 | Directional hints | `‹` / `›` chevrons appear on actors that have swipe actions configured |
-| Visual feedback | Chip flashes **green** on success, **red** if not connected |
+| Visual feedback | Chip flashes **green** when the broker has acknowledged the message, **red** otherwise |
+| Configurable broker | Broker address and config topic can be changed on the watch |
 | Connection indicator | Dot at top of list – green = connected, red = reconnecting |
 | Auto-reconnect | Reconnects automatically on network drops and when the watch wakes |
 
@@ -20,22 +21,24 @@ A Wear OS smartwatch dashboard for controlling smart-home devices via MQTT.
 
 ## Configuration
 
-### 1 – Set the MQTT broker address
+### 1 – Set the MQTT broker and config topic
 
-Open `app/src/main/java/com/example/myapplication/presentation/MqttManager.kt`
-and change the broker URL:
+On the watch, scroll to the end of the list (or open the app before any config
+has arrived) and tap **Settings**. Tap an entry to change it, then swipe back;
+the app reconnects with the new settings.
 
-```kotlin
-private const val BROKER_URL = "tcp://YOUR_BROKER_IP:1883"
-```
+| Setting | Default | Accepted values |
+|---|---|---|
+| Broker | `tcp://192.168.2.64:1883` | `tcp://` or `ssl://` address. Scheme and port are optional: `192.168.1.5` means `tcp://192.168.1.5:1883` |
+| Config topic | `wearos/buttons/config` | Any topic without wildcards (`+`, `#`) |
 
-Default: `tcp://192.168.2.64:1883`
+> The app does not support brokers that require a username and password.
 
 ---
 
 ### 2 – Publish the actor / action config
 
-The app subscribes to `wearos/actors/config` at startup and after every
+The app subscribes to the config topic (`wearos/buttons/config` by default) at startup and after every
 reconnect. Send a **retained** JSON message to that topic.
 
 #### Message format
@@ -81,7 +84,7 @@ reconnect. Send a **retained** JSON message to that topic.
 ### 3 – Full example
 
 ```bash
-mosquitto_pub -h 192.168.2.64 -t wearos/actors/config -r -m '[
+mosquitto_pub -h 192.168.2.64 -t wearos/buttons/config -r -m '[
   {
     "name": "Living Room Light",
     "swipeLeft":  { "topic": "home/light/living", "payload": "OFF", "icon": "nightlight"  },
@@ -214,15 +217,17 @@ in lowercase with spaces replaced by underscores.
 
 ### Connection indicator stays red
 - Check Wi-Fi / network on the watch.
-- Verify `BROKER_URL` in `MqttManager.kt`.
-- The app retries automatically; switching watch faces and back forces a
+- Verify the broker address in **Settings**.
+- The app retries automatically, at most 60 s apart; switching watch faces and back forces a
   reconnect attempt.
 
 ### Actor list is empty after reconnect
 - Publish the config message with the **retain** flag (`-r`).
+- Check that it is published to the topic shown in **Settings**.
+- Check that it is valid. An invalid config is ignored and the previous one stays.
 
 ### Actions / swipes not working
-- The app silently discards publishes when offline (red indicator).
+- Messages are discarded when offline (the chip flashes red).
 - Confirm the topic and payload in the JSON are correct.
 
 ### Icon not showing – only label text visible
@@ -242,9 +247,55 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 
 ---
 
+## Releases
+
+Pushing a version tag builds, signs and publishes an APK as a GitHub release
+(`.github/workflows/release.yml`):
+
+```bash
+git tag V1.0.1
+git push origin V1.0.1
+```
+
+The tag sets the version name and version code. Every push to a branch runs the
+tests and an unsigned build.
+
+### Signing key (one-time setup)
+
+Create a key and **keep a backup**: updates can only be installed over an
+existing version if they are signed with the same key.
+
+```bash
+keytool -genkeypair -keystore release.keystore -storetype PKCS12 \
+  -alias wearhomedash -keyalg RSA -keysize 4096 -validity 10000 \
+  -dname "CN=WearHomeDash"
+base64 < release.keystore | tr -d '\n'
+```
+
+Then add these repository secrets under
+*Settings → Secrets and variables → Actions*:
+
+| Secret | Value |
+|---|---|
+| `KEYSTORE_BASE64` | Output of the `base64` command |
+| `KEYSTORE_PASSWORD` | Password chosen in `keytool` |
+| `KEY_ALIAS` | `wearhomedash` |
+| `KEY_PASSWORD` | Same as `KEYSTORE_PASSWORD` |
+
+### Installing
+
+The first signed release cannot be installed over a debug build; uninstall that
+first with `adb uninstall com.example.myapplication`.
+
+```bash
+adb install WearHomeDash-1.0.0.apk
+```
+
+---
+
 ## MQTT topic reference
 
 | Topic                   | Direction | Description |
 |-------------------------|---|---|
-| `wearos/buttons/config` | Subscribe (watch reads) | JSON config – publish with retain flag |
+| `wearos/buttons/config` *(configurable)* | Subscribe (watch reads) | JSON config – publish with retain flag |
 | *(per action / swipe)*  | Publish (watch writes) | Configured per entry in the JSON |

@@ -4,6 +4,18 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val appVersion = providers.gradleProperty("appVersion").get()
+
+// major.minor.patch -> an integer that grows with every release, e.g. 1.2.3 -> 10203
+val appVersionCode = appVersion.split(".").map(String::toInt).let { (major, minor, patch) ->
+    require(minor < 100 && patch < 100) { "minor and patch must be below 100: $appVersion" }
+    major * 10_000 + minor * 100 + patch
+}
+
+// Release signing is configured through the environment so that no key ever lives in the
+// repository. Without it, release builds are unsigned.
+val keystoreFile = providers.environmentVariable("KEYSTORE_FILE").orNull
+
 android {
     namespace = "com.example.myapplication"
     compileSdk = 36
@@ -12,16 +24,28 @@ android {
         applicationId = "com.example.myapplication"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = appVersionCode
+        versionName = appVersion
     }
 
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.7"
     }
 
+    signingConfigs {
+        if (keystoreFile != null) {
+            create("release") {
+                storeFile = file(keystoreFile)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -100,7 +124,12 @@ dependencies {
     // LocalBroadcastManager aus AndroidX
     implementation(libs.androidx.localbroadcastmanager)
 
+    // System text input (keyboard / dictation) for the settings screen
+    implementation(libs.wear.input)
+
     // Testing
+    testImplementation(libs.junit)
+    testImplementation(libs.json) // android.jar only contains stubs of org.json
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.ui.test.junit4)
 }

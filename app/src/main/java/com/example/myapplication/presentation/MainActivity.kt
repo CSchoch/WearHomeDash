@@ -1,8 +1,7 @@
 package com.example.myapplication.presentation
 
+import android.content.Intent
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -31,9 +30,10 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,12 +49,14 @@ import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
+import androidx.wear.compose.material.CompactChip
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 // ---------------------------------------------------------------------------
@@ -97,77 +99,78 @@ data class ActorConfig(
 
 class MainActivity : ComponentActivity() {
 
-    companion object {
-        private const val PREFS_NAME = "mqtt_config"
-        private const val PREFS_KEY  = "last_config_json"
-    }
+    private lateinit var store: SettingsStore
+    private lateinit var settings: MqttSettings
+    private var actors by mutableStateOf<List<ActorConfig>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()   // dismiss the splash screen immediately
         super.onCreate(savedInstanceState)
 
-        lifecycleScope.launch(Dispatchers.IO) {
-            MqttManager.init()
-        }
-
-        // Load the last-known config so the UI is not stuck if MQTT sends nothing new.
-        val cachedJson = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-            .getString(PREFS_KEY, null)
+        store = SettingsStore(this)
+        settings = store.load()
+        showCachedConfig()
 
         setContent {
-            val actors = remember {
-                mutableStateListOf<ActorConfig>().also { list ->
-                    cachedJson?.let { json ->
-                        try {
-                            val parsed = JSONArray(json)
-                            for (i in 0 until parsed.length()) {
-                                list.add(parsed.getJSONObject(i).toActorConfig())
-                            }
-                        } catch (e: Exception) {
-                            Log.e("MainActivity", "Error loading cached config", e)
-                        }
-                    }
-                }
-            }
-
             MaterialTheme {
-                ActorListScreen(actors = actors)
-            }
-
-            MqttManager.onConfigMessage = { json ->
-                // Persist the new config so the next launch doesn't need to wait.
-                getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                    .edit().putString(PREFS_KEY, json).apply()
-
-                Handler(Looper.getMainLooper()).post {
-                    try {
-                        actors.clear()
-                        val parsed = JSONArray(json)
-                        for (i in 0 until parsed.length()) {
-                            actors.add(parsed.getJSONObject(i).toActorConfig())
-                        }
-                    } catch (e: Exception) {
-                        Log.e("MainActivity", "JSON parse error", e)
+                ActorListScreen(
+                    actors = actors,
+                    onOpenSettings = {
+                        startActivity(Intent(this, SettingsActivity::class.java))
                     }
-                }
+                )
             }
+        }
+
+        lifecycleScope.launch {
+            MqttManager.config.filterNotNull().collect(::onConfigMessage)
         }
     }
 
     override fun onResume() {
         super.onResume()
-        lifecycleScope.launch(Dispatchers.IO) { MqttManager.reconnectIfNeeded() }
+        val current = store.load()
+        if (current != settings) {
+            settings = current
+            showCachedConfig()
+        }
+        MqttManager.start(this, settings)
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        MqttManager.disconnect()
+        MqttManager.stop(this)
     }
+
+    /** Shows the last-known config so the UI is usable before MQTT delivers a new one. */
+    private fun showCachedConfig() {
+        actors = store.cachedConfig(settings)?.let(::parseActorsOrNull).orEmpty()
+    }
+
+    private fun onConfigMessage(message: ConfigMessage) {
+        if (message.settings != settings) return
+        // An invalid config must not replace the one that is currently shown and cached.
+        actors = parseActorsOrNull(message.json) ?: return
+        store.cacheConfig(message)
+    }
+
+    private fun parseActorsOrNull(json: String): List<ActorConfig>? =
+        try {
+            parseActors(json)
+        } catch (e: JSONException) {
+            Log.e("MainActivity", "Ignoring invalid config", e)
+            null
+        }
 }
 
 // ---------------------------------------------------------------------------
 // JSON helpers
 // ---------------------------------------------------------------------------
+
+internal fun parseActors(json: String): List<ActorConfig> {
+    val array = JSONArray(json)
+    return (0 until array.length()).map { array.getJSONObject(it).toActorConfig() }
+}
 
 private fun JSONObject.toSwipeAction(): SwipeAction =
     SwipeAction(
@@ -217,7 +220,7 @@ private fun getIconByName(name: String): ImageVector? {
 // ---------------------------------------------------------------------------
 
 @Composable
-fun ActorListScreen(actors: List<ActorConfig>) {
+fun ActorListScreen(actors: List<ActorConfig>, onOpenSettings: () -> Unit) {
     var expandedActorName by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(expandedActorName) {
@@ -242,6 +245,8 @@ fun ActorListScreen(actors: List<ActorConfig>) {
                     textAlign = TextAlign.Center,
                     color = Color.Gray
                 )
+                Spacer(modifier = Modifier.size(8.dp))
+                SettingsChip(onClick = onOpenSettings)
             }
         }
         return
@@ -282,12 +287,23 @@ fun ActorListScreen(actors: List<ActorConfig>) {
                 }
             )
         }
+
+        item { SettingsChip(onClick = onOpenSettings) }
     }
 }
 
 // ---------------------------------------------------------------------------
 // Components
 // ---------------------------------------------------------------------------
+
+@Composable
+private fun SettingsChip(onClick: () -> Unit) {
+    CompactChip(
+        onClick = onClick,
+        colors  = ChipDefaults.secondaryChipColors(),
+        label   = { Text("Settings", maxLines = 1) }
+    )
+}
 
 @Composable
 fun ConnectionStatusDot() {
@@ -316,6 +332,10 @@ fun ActorItem(
     var swipeOffset   by remember { mutableStateOf(0f) }
     var flashSuccess  by remember { mutableStateOf<Boolean?>(null) }
     val swipeThreshold = 100f
+    val scope = rememberCoroutineScope()
+    // The gesture handler outlives recompositions, so it must not capture [actor] directly:
+    // after a config update it would keep publishing the old topic and payload.
+    val currentActor by rememberUpdatedState(actor)
 
     LaunchedEffect(flashSuccess) {
         if (flashSuccess != null) {
@@ -348,20 +368,18 @@ fun ActorItem(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .pointerInput(actor.name) {
+                .pointerInput(Unit) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
-                            when {
-                                swipeOffset >=  swipeThreshold && hasRight ->
-                                    flashSuccess = MqttManager.publish(
-                                        actor.swipeRight!!.topic,
-                                        actor.swipeRight.payload
-                                    )
-                                swipeOffset <= -swipeThreshold && hasLeft ->
-                                    flashSuccess = MqttManager.publish(
-                                        actor.swipeLeft!!.topic,
-                                        actor.swipeLeft.payload
-                                    )
+                            val swipe = when {
+                                swipeOffset >=  swipeThreshold -> currentActor.swipeRight
+                                swipeOffset <= -swipeThreshold -> currentActor.swipeLeft
+                                else -> null
+                            }
+                            if (swipe != null) {
+                                scope.launch {
+                                    flashSuccess = MqttManager.publish(swipe.topic, swipe.payload)
+                                }
                             }
                             swipeOffset = 0f
                         },
@@ -432,10 +450,11 @@ fun ActorItem(
 /**
  * Action chip – tap only.
  * Shows a Material Icon when [ActionConfig.icon] resolves, otherwise the label text.
- * Flashes green on success, red when not connected.
+ * Flashes green once the broker has acknowledged the message, red otherwise.
  */
 @Composable
 fun ActionItem(action: ActionConfig) {
+    val scope = rememberCoroutineScope()
     var flashSuccess by remember { mutableStateOf<Boolean?>(null) }
 
     LaunchedEffect(flashSuccess) {
@@ -454,7 +473,9 @@ fun ActionItem(action: ActionConfig) {
     }
 
     Chip(
-        onClick  = { flashSuccess = MqttManager.publish(action.topic, action.payload) },
+        onClick  = {
+            scope.launch { flashSuccess = MqttManager.publish(action.topic, action.payload) }
+        },
         modifier = Modifier.fillMaxWidth(),
         colors   = ChipDefaults.chipColors(backgroundColor = bgColor),
         icon     = if (iconVector != null) {
