@@ -1,27 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
-
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item
         android:width="48dp"
         android:height="48dp"
         android:gravity="center">
         <shape android:shape="oval">
-            <solid android:color="#FFFFFF" />
+            <gradient
+                android:angle="315"
+                android:endColor="#0B3C5D"
+                android:startColor="#1295A8" />
         </shape>
     </item>
+    <!-- 72dp of the 108dp icon canvas are visible in the launcher -->
     <item
-        android:width="40dp"
-        android:height="40dp"
+        android:width="48dp"
+        android:height="48dp"
         android:gravity="center">
         <vector
-            android:width="24dp"
-            android:height="24dp"
-            android:tint="#000000"
-            android:viewportWidth="24"
-            android:viewportHeight="24">
-            <path
-                android:fillColor="#FF000000"
-                android:pathData="M17.6,11.48 L19.44,8.3a0.63,0.63 0,0 0,-1.09 -0.63l-1.88,3.24a11.43,11.43 0,0 0,-8.94 0L5.65,7.67a0.63,0.63 0,0 0,-1.09 0.63L6.4,11.48A10.81,10.81 0,0 0,1 20L23,20A10.81,10.81 0,0 0,17.6 11.48ZM7,17.25A1.25,1.25 0,1 1,8.25 16,1.25 1.25,0 0,1 7,17.25ZM17,17.25A1.25,1.25 0,1 1,18.25 16,1.25 1.25,0 0,1 17,17.25Z" />
+            android:width="48dp"
+            android:height="48dp"
+            android:viewportWidth="72"
+            android:viewportHeight="72">
+            <group
+                android:translateX="-18"
+                android:translateY="-18">
+                <path
+                    android:fillColor="#FFFFFF"
+                    android:pathData="M54,30L78,51H71V76H37V51H30Z"
+                    android:strokeColor="#FFFFFF"
+                    android:strokeLineJoin="round"
+                    android:strokeWidth="4" />
+                <path
+                    android:fillColor="#4CAF50"
+                    android:pathData="M47,47.5h14a5,5 0 0 1 0,10h-14a5,5 0 0 1 0,-10z" />
+                <path
+                    android:fillColor="#FFFFFF"
+                    android:pathData="M57.6,52.5a3.4,3.4 0 1 0 6.8,0a3.4,3.4 0 1 0 -6.8,0z" />
+                <path
+                    android:fillColor="#78909C"
+                    android:pathData="M47,62h14a5,5 0 0 1 0,10h-14a5,5 0 0 1 0,-10z" />
+                <path
+                    android:fillColor="#FFFFFF"
+                    android:pathData="M43.6,67a3.4,3.4 0 1 0 6.8,0a3.4,3.4 0 1 0 -6.8,0z" />
+            </group>
         </vector>
     </item>
 </layer-list>
